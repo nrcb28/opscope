@@ -19,7 +19,8 @@ async function main() {
     server.once('exit', code => { clearTimeout(timer); reject(new Error('Synthetic fixture host exited: ' + code)); });
   });
   const url = new URL(bootstrap), token = new URLSearchParams(url.hash.slice(1)).get('token');
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), headless: true, args: ['--no-sandbox'] });
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, headless: true, args: ['--no-sandbox'] });
+  console.log(`Chromium runtime: ${browser.version()}`);
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const fixture = await (await context.request.get(url.origin + '/api/snapshot', { headers: { 'X-Opscope-Token': token } })).json();
   fixture.processes = Array.from({ length: 1000 }, (_, index) => ({ id: 10000 + index, name: 'synthetic-process-' + String(index).padStart(4, '0'), user: '[redacted-user]', workingSetBytes: (index + 1) * 1048576, workingSetMb: index + 1, cpuTime: '00:' + String(index % 60).padStart(2, '0') + ':20', commandLine: 'synthetic fixture', accessLimited: false }));
@@ -53,7 +54,7 @@ async function main() {
   function stats(values) { const sorted = [...values].sort((a, b) => a - b); return { iterations: values.length, medianMs: sorted[Math.floor(sorted.length / 2)], p95Ms: sorted[Math.ceil(sorted.length * .95) - 1], maximumMs: sorted.at(-1) }; }
   const report = {
     schemaVersion: 1, measuredAtUtc: new Date().toISOString(), baselineCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
-    worktreeHasImplementationChanges: true, environment: { platform: process.platform, architecture: process.arch, logicalProcessors: os.cpus().length, node: process.version, chromium: browser.version(), viewport: { width: 1440, height: 1000 } },
+    worktreeHasImplementationChanges: execFileSync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: root, encoding: 'utf8' }).trim().length > 0, environment: { platform: process.platform, architecture: process.arch, logicalProcessors: os.cpus().length, node: process.version, chromium: browser.version(), viewport: { width: 1440, height: 1000 } },
     fixture: { processes: 1000, findings: 500, source: 'synthetic interception', providerRequests: 0 },
     method: 'Three warmups, then twenty synchronous DOM and layout timings per operation. No universal timing threshold; compare on the same environment.',
     processNavigation: stats(samples.processes), processSorting: stats(samples.sorting), findingNavigation: stats(samples.findings), maxMountedTableRows: samples.maxTableRows, maxMountedFindingCards: samples.maxFindingCards

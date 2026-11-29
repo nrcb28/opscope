@@ -322,7 +322,8 @@ async function exerciseProxyBootstrap(browser, origin, token) {
 
 async function main() {
   const bootstrap = await startServer(), origin = new URL(bootstrap).origin, token = new URLSearchParams(new URL(bootstrap).hash.slice(1)).get('token');
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), headless: true, args: ['--no-sandbox'] });
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, headless: true, args: ['--no-sandbox'] });
+  console.log(`Chromium runtime: ${browser.version()}`);
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
   const page = await context.newPage(), errors = [], external = []; activePage = page;
   page.on('pageerror', error => { errors.push(error.message); console.error('Browser runtime error: ' + error.message.replace(/#token=\S+/g, '#token=[redacted]')); });
@@ -1075,6 +1076,16 @@ async function main() {
   await page.waitForFunction(() => { const text = document.querySelector('section.ops-chart svg text'), matrix = text?.getScreenCTM(); return matrix && parseFloat(getComputedStyle(text).fontSize) * Math.hypot(matrix.a, matrix.b) >= 11; });
   check(await page.locator('section.ops-chart svg').evaluate(svg => svg.viewBox.baseVal.width <= 390), 'Host chart axes retain readable text after resizing to a mobile viewport');
   await page.screenshot({ path: path.join(results, 'overview-mobile.png'), fullPage: true });
+  // The desktop audit is not a substitute for testing the responsive layout.
+  // Run the same WCAG gates in both themes at the actual mobile viewport.
+  for (const theme of ['dark', 'light']) {
+    await page.waitForTimeout(220);
+    const mobileAccessibility = await page.evaluate(async () => axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } }));
+    fs.writeFileSync(path.join(results, 'accessibility-mobile-' + theme + '.json'), JSON.stringify(mobileAccessibility.violations, null, 2));
+    check(mobileAccessibility.violations.length === 0, 'Mobile overview passes automated WCAG A/AA checks in the ' + theme + ' theme');
+    await page.locator('#theme').click();
+  }
+  await page.waitForTimeout(220);
   check(errors.length === 0, 'Browser reports no JavaScript runtime errors');
   check(external.length === 0, 'All UI resources and evidence requests remain on the authenticated local origin');
   const guardedContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });

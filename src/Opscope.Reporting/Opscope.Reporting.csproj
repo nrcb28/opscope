@@ -4,6 +4,6 @@
     <ProjectReference Include="../Opscope.Core/Opscope.Core.csproj" />
     <!-- EN: BoundedYaml keeps application limits stricter than the library's parser defaults. -->
     <!-- ES: BoundedYaml conserva límites de la aplicación más estrictos que los predeterminados de la biblioteca. -->
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
 </Project>

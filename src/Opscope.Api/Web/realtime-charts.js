@@ -96,8 +96,9 @@
     const view = {
       render() {
         const buffer = currentBuffer(options.source);
-        const all = frozen || buffer.points;
-        const now = Date.now();
+        const all = frozen?.points ?? buffer.points;
+        const dropped = frozen?.dropped ?? buffer.dropped;
+        const now = frozen?.time ?? Date.now();
         const duration = Number(select.value) * 60000;
         const latest = all[all.length - 1];
         const monotonic = latest?.source === 'local-lightweight';
@@ -114,7 +115,7 @@
         memoryLegend.textContent = t.memory + (hasEstimate ? ' *' : '') + ' ┄';
         metadata.textContent = (t[state] || t.disconnected) + ' · ' + (latest?.source === 'local-lightweight' ? t.fast : t.snapshot) + ' · ' +
           (latest ? t.latest + ': ' + new Date(latest.time).toLocaleString(language) + ' · ' + Math.max(0, Math.floor((now - latest.time) / 1000)) + ' s · ' + points.length + ' ' + t.samples + (stale ? ' · ' + t.stale : '') + (latest.cpu === null || latest.memory === null ? ' · ' + t.partial : '') : t.noData) +
-          (latest?.memoryEstimated ? ' · ' + t.estimatedMemory : '') + (buffer.dropped ? ' · ' + t.lost + ': ' + buffer.dropped : '') + (monotonic ? ' · ' + t.elapsed : '') + (points.some(point => point.clockAdjusted) ? ' · ' + t.adjusted : '') + (paused ? ' · ' + t.paused : '');
+          (latest?.memoryEstimated ? ' · ' + t.estimatedMemory : '') + (dropped ? ' · ' + t.lost + ': ' + dropped : '') + (monotonic ? ' · ' + t.elapsed : '') + (points.some(point => point.clockAdjusted) ? ' · ' + t.adjusted : '') + (paused ? ' · ' + t.paused : '');
         graph.replaceChildren();
         // Match SVG coordinates to CSS pixels so axis labels stay readable on small screens.
         const viewport = Math.max(160, Math.min(2400, Math.round(svg.getBoundingClientRect().width || container.clientWidth || 800)));
@@ -156,8 +157,15 @@
     };
     view.api = { dispose: () => view.dispose(), setConnection: status => { viewConnection = status; view.render(); } };
     select.addEventListener('change', () => { if (paused) { paused = false; frozen = null; pause.textContent = t.pause; pause.setAttribute('aria-pressed', 'false'); } view.render(); });
-    pause.addEventListener('click', () => { paused = !paused; frozen = paused ? currentBuffer(options.source).points.slice() : null; pause.textContent = paused ? t.resume : t.pause; pause.setAttribute('aria-pressed', String(paused)); if (paused) metadata.textContent += ' · ' + t.paused; else view.render(); });
-    details.addEventListener('toggle', () => { if (!paused) view.render(); });
+    pause.addEventListener('click', () => {
+      paused = !paused;
+      const buffer = currentBuffer(options.source);
+      frozen = paused ? { points: buffer.points.slice(), dropped: buffer.dropped, time: Date.now() } : null;
+      pause.textContent = paused ? t.resume : t.pause;
+      pause.setAttribute('aria-pressed', String(paused));
+      view.render();
+    });
+    details.addEventListener('toggle', () => { view.render(); });
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!document.hidden) view.render(); }) : null;
     observer?.observe(container); mounts.set(container, view);
     if (!timer) timer = setInterval(update, 5000);
